@@ -75,6 +75,20 @@
     <div class="sweep"><div id="sweepBar" class="sweep-bar"></div></div>
   </header>
 
+  <nav class="seg views" aria-label="Bridge views">
+    <button id="queueTab" aria-controls="queueView" aria-pressed="true">QUEUE</button>
+    <button id="personalTab" aria-controls="personalView" aria-pressed="false">PERSONAL</button>
+  </nav>
+
+  <section id="personalView" aria-labelledby="personalTab" hidden>
+    <div class="panel-head">
+      <h2 class="panel-title">TICKTICK INBOX</h2>
+      <span id="inboxCount" class="panel-tag" role="status">LOADING…</span>
+    </div>
+    <div id="inboxList"></div>
+  </section>
+
+  <div id="queueView">
   <!-- ══════════════════ NEEDS YOU (design part C) ══════════════════
        A daily "what needs me" list, above the console. First the machine's own
        health verdict, read from the watchdog's status card (design part A); then
@@ -149,6 +163,7 @@
       <div id="logList" class="card-list log-list" hidden></div>
     </section>
 
+  </div>
   </div>
 </main>
 

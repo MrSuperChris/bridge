@@ -140,6 +140,22 @@ a.babel-link:hover { color: var(--active); border-color: var(--active); backgrou
 
 /* ───────────────────────── layout ───────────────────────── */
 
+.views, #personalView {
+  max-width: 800px; margin: 0 auto; padding: 14px 14px 0;
+}
+#personalView { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+#inboxList { overflow-wrap: anywhere; }
+#inboxList h3 {
+  margin: 18px 0 4px; font: 600 13px/1.4 var(--mono); color: var(--active);
+}
+#inboxList ul { list-style: none; margin: 0; padding: 0; }
+#inboxList li {
+  padding: 10px 0; border-top: 1px solid var(--hair); font: 500 14px/1.4 var(--sans);
+}
+#inboxList li div {
+  margin-top: 4px; font: 500 12px/1.5 var(--mono); color: var(--ink-dim);
+}
+
 .grid {
   display: grid; gap: 14px; align-items: start;   /* panels size to content, not to the tallest column */
   padding: 14px 14px calc(28px + env(safe-area-inset-bottom));
