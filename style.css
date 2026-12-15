@@ -150,11 +150,23 @@ a.babel-link:hover { color: var(--active); border-color: var(--active); backgrou
 }
 #inboxList ul { list-style: none; margin: 0; padding: 0; }
 #inboxList li {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
   padding: 10px 0; border-top: 1px solid var(--hair); font: 500 14px/1.4 var(--sans);
 }
-#inboxList li div {
+#inboxList .inbox-task { flex: 1 1 280px; min-width: 0; }
+#inboxList .inbox-task div {
   margin-top: 4px; font: 500 12px/1.5 var(--mono); color: var(--ink-dim);
 }
+.inbox-task span, #inboxTitle { white-space: pre-wrap; }
+.inbox-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+#inboxEditor {
+  width: min(420px, 94%); padding: 18px; overflow-wrap: anywhere;
+  background: var(--bg-2); color: var(--ink); color-scheme: dark;
+  border: 1px solid var(--hair-2); border-radius: var(--r);
+}
+#inboxEditor::backdrop { background: rgba(2,4,9,.72); }
+#inboxEditor .inbox-actions { margin-top: 8px; }
+#inboxEditor .hint { color: var(--ink-dim); }
 
 .grid {
   display: grid; gap: 14px; align-items: start;   /* panels size to content, not to the tallest column */
@@ -475,7 +487,7 @@ a.babel-link:hover { color: var(--active); border-color: var(--active); backgrou
 .action-label { font: 600 10px/1 var(--mono); letter-spacing: .22em; color: var(--ink-faint); }
 .hint { font: 400 11px/1.5 var(--sans); color: var(--ink-faint); margin: 0; }
 
-textarea, input[type="text"], input[type="password"] {
+textarea, input[type="text"], input[type="password"], #inboxDate {
   width: 100%; padding: 12px; border-radius: 9px;
   background: rgba(255,255,255,.04); color: var(--ink);
   border: 1px solid var(--hair);
