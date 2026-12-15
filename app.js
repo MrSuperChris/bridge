@@ -24,6 +24,7 @@
 const API      = 'https://api.ticktick.com/open/v1';
 const QUEUE_ID = '6a5061b78f0822486929571e';
 const INBOX_ID = 'inbox122211300';
+const BRIDGE_DATA_ID = '6b20b8808f08c8ec3e94de8f';
 const TT_WEB   = 'https://ticktick.com/webapp/#p/' + QUEUE_ID + '/tasks/';
 
 const LS = { token: 'bridge.token', poll: 'bridge.poll', red: 'bridge.redline', log: 'bridge.log' };
@@ -110,6 +111,7 @@ async function call(method, path, body) {
 
 const getBoard = ()    => call('GET', `/project/${QUEUE_ID}/data`);
 const getInbox = ()    => call('GET', `/project/${INBOX_ID}/data`);
+const getBridgeData = () => call('GET', `/project/${BRIDGE_DATA_ID}/data`);
 const getTask  = (id)  => call('GET', `/project/${QUEUE_ID}/task/${id}`);
 
 /* Partial POST — merges. Never include list fields (tags/items) here. */
@@ -798,6 +800,49 @@ function renderLog() {
     });
 }
 
+/* ───────────────────────────── projects ───────────────────────────── */
+
+function projectsMessage(message) {
+  $('#projectsStatus').textContent = message;
+  $('#projectsList').innerHTML = '';
+}
+
+function projectRow({ name, live, state, decision }) {
+  // Both destinations come from the note. Escaping alone would allow javascript: URLs.
+  const webLink = url => typeof url === 'string' && /^https?:\/\/\S+$/i.test(url);
+  const launch = webLink(live)
+    ? `<a href="${esc(live)}" target="_blank" rel="noopener" aria-label="Launch ${esc(name)}">Launch</a>`
+    : '';
+  let ask = '';
+  if (decision) {
+    const title = esc(decision.title);
+    const link = webLink(decision.url)
+      ? `<a href="${esc(decision.url)}" target="_blank" rel="noopener">${title}</a>`
+      : title;
+    ask = `<div class="project-decision"><span>${decision.kind === 'pr' ? 'PR' : 'Issue'}</span> ${link}</div>`;
+  }
+  return `<li><div><strong>${esc(name)}</strong><div class="project-state">${esc(state)}</div></div>
+    ${launch}${ask}</li>`;
+}
+
+function renderProjects(tasks) {
+  const note = tasks.find(task => task.title === 'Projects');
+  if (!note) return projectsMessage('Projects note missing from Bridge data.');
+
+  let data;
+  try { data = JSON.parse(note.content); }
+  catch { return projectsMessage('The Projects note contains invalid JSON.'); }
+  if (typeof data?.generated !== 'string' || !Number.isFinite(Date.parse(data.generated)) ||
+      !Array.isArray(data.projects) || !data.projects.every(p => typeof p?.name === 'string')) {
+    return projectsMessage('The Projects note has an invalid format.');
+  }
+
+  const stamp = localStamp(new Date(data.generated));
+  $('#projectsStatus').innerHTML = `Generated <time datetime="${esc(data.generated)}">${esc(stamp)}</time>` +
+    (data.projects.length ? '' : ' · No projects listed.');
+  $('#projectsList').innerHTML = data.projects.map(projectRow).join('');
+}
+
 /* ───────────────────────────── personal ───────────────────────────── */
 
 /* One row per open task. The first tag names its group, the rest stay on the
@@ -1364,6 +1409,9 @@ async function refresh(quiet, view = 'queue') {
       const inbox = await getInbox();
       // A verified edit can land while an older poll is still in flight.
       if (inboxTasks === previousInbox) renderInbox(inbox.tasks || []);
+    } else if (view === 'projects') {
+      const data = await getBridgeData();
+      renderProjects(data?.tasks || []);
     } else {
       const board = await getBoard();
       app.tasks = board.tasks || [];
@@ -1378,6 +1426,8 @@ async function refresh(quiet, view = 'queue') {
     if (view === 'personal') {
       $('#inboxCount').textContent = 'UNAVAILABLE';
       $('#inboxList').textContent = 'Could not load the Inbox. Refresh to retry.';
+    } else if (view === 'projects') {
+      projectsMessage('Could not load projects. Refresh to retry.');
     } else {
       toast(e.message.slice(0, 90), 'err');
     }
@@ -1393,16 +1443,17 @@ function startPolling() {
   armSweep();
 }
 
+const VIEWS = { queue: 'Claude Queue', personal: 'Personal', projects: 'Projects' };
+
 function selectView(view) {
   if (view === app.view) return;
   app.view = view;
-  const personal = view === 'personal';
-  $('#queueTab').setAttribute('aria-pressed', !personal);
-  $('#personalTab').setAttribute('aria-pressed', personal);
-  $('#queueView').hidden = personal;
-  $('#personalView').hidden = !personal;
-  $('#btnNew').hidden = personal;
-  document.title = personal ? 'Bridge — Personal' : 'Bridge — Claude Queue';
+  for (const key of Object.keys(VIEWS)) {
+    $('#' + key + 'Tab').setAttribute('aria-pressed', key === view);
+    $('#' + key + 'View').hidden = key !== view;
+  }
+  $('#btnNew').hidden = view !== 'queue';
+  document.title = 'Bridge — ' + VIEWS[view];
   startPolling();
   return refresh(false, view);
 }
@@ -1470,8 +1521,9 @@ function init() {
     $('#tokenReveal').textContent = show ? 'HIDE' : 'SHOW';
   };
 
-  $('#queueTab').onclick = () => selectView('queue');
-  $('#personalTab').onclick = () => selectView('personal');
+  for (const key of Object.keys(VIEWS)) {
+    $('#' + key + 'Tab').onclick = () => selectView(key);
+  }
   $('#inboxList').onclick = e => {
     const button = e.target.closest('button[data-action]');
     if (!button) return;
