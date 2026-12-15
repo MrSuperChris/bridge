@@ -140,22 +140,22 @@ a.babel-link:hover { color: var(--active); border-color: var(--active); backgrou
 
 /* ───────────────────────── layout ───────────────────────── */
 
-.views, #personalView, #projectsView {
+.views, #personalView, #projectsView, #galleryView {
   max-width: 800px; margin: 0 auto; padding: 14px 14px 0;
 }
-#personalView, #projectsView { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
-#inboxList, #projectsList { overflow-wrap: anywhere; }
-#inboxList ul, #projectsList { list-style: none; margin: 0; padding: 0; }
-#projectsStatus, .project-state, .project-decision span {
+#personalView, #projectsView, #galleryView { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+#inboxList, .launch-list { overflow-wrap: anywhere; }
+#inboxList ul, .launch-list { list-style: none; margin: 0; padding: 0; }
+#projectsStatus, .project-state, .project-decision span, #galleryList span {
   font: 500 12px/1.5 var(--mono); color: var(--ink-dim);
 }
 #projectsStatus { margin-bottom: 10px; }
-#projectsList li {
+.launch-list li {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px;
   padding: 12px 0; border-top: 1px solid var(--hair); font: 500 14px/1.5 var(--sans);
 }
-#projectsList a { color: var(--active); text-underline-offset: 3px; }
-#projectsList li > a { padding: 10px 0 10px 10px; }
+.launch-list a { color: var(--active); text-underline-offset: 3px; }
+.launch-list li > a { padding: 10px 0 10px 10px; }
 #projectsList strong, .project-decision { white-space: pre-wrap; }
 .project-decision { grid-column: 1 / -1; }
 .project-decision span { margin-right: 4px; }
@@ -439,6 +439,9 @@ a.babel-link:hover { color: var(--active); border-color: var(--active); backgrou
   border: 1px solid var(--hair); transition: .15s;
 }
 .seg button:hover { color: var(--ink); border-color: var(--hair-2); }
+@media (max-width: 380px) {
+  .views button { padding-inline: 4px; }
+}
 .seg button[aria-pressed="true"] {
   background: color-mix(in srgb, var(--c, var(--active)) 20%, transparent);
   border-color: color-mix(in srgb, var(--c, var(--active)) 55%, transparent);

@@ -79,11 +79,25 @@
     <button id="queueTab" aria-controls="queueView" aria-pressed="true">QUEUE</button>
     <button id="personalTab" aria-controls="personalView" aria-pressed="false">PERSONAL</button>
     <button id="projectsTab" aria-controls="projectsView" aria-pressed="false">PROJECTS</button>
+    <button id="galleryTab" aria-controls="galleryView" aria-pressed="false">GALLERY</button>
   </nav>
+
+  <section id="galleryView" aria-labelledby="galleryTab" hidden>
+    <ul id="galleryList" class="launch-list">
+      <li>
+        <strong>Phyllotaxis Garden</strong>
+        <a href="https://mrsuperchris.github.io/phyllotaxis/" target="_blank" rel="noopener"
+           aria-label="Launch Phyllotaxis Garden">Launch</a>
+      </li>
+      <li><strong>Deep Time</strong><span>not published</span></li>
+      <li><strong>Daydreaming Simulator</strong><span>not published</span></li>
+      <li><strong>Taliesin</strong><span>not published</span></li>
+    </ul>
+  </section>
 
   <section id="projectsView" aria-labelledby="projectsTab" hidden>
     <div id="projectsStatus" role="status">Loading projects…</div>
-    <ul id="projectsList"></ul>
+    <ul id="projectsList" class="launch-list"></ul>
   </section>
 
   <section id="personalView" aria-labelledby="personalTab" hidden>
