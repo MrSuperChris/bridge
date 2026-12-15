@@ -9,8 +9,8 @@
    WRITE DISCIPLINE — copied deliberately from automation/ticktick_api.py, which
    encodes hazards that already cost something once:
      · POST a PARTIAL task ({id, projectId, ...changed}). TickTick merges fields,
-       but REPLACES list fields wholesale — so `tags` is never sent from here.
-       Sending a whole task object back would be the naive move that eats tags.
+       but REPLACES list fields wholesale. Inbox tag edits apply only the user's
+       additions and removals to a fresh read of the task.
      · Content is read-then-appended. Never POST bare new content over a card, or
        prior "⚙claude:" / OUTCOME lines are gone.
      · A 200 proves nothing. Every write GETs the task back and confirms the value
@@ -39,7 +39,6 @@ const LS = { token: 'bridge.token', poll: 'bridge.poll', red: 'bridge.redline', 
    That last one is why the old design was worse than it looked. Writing only the
    title prefix never ejected a card from its column — it left the column STALE,
    so the two encodings drifted apart silently with nothing on screen to say so.
-   (F4 may still hold for tags. Nothing here sends tags either way.)
 
    `col` is an id, never a name: renaming a column in the TickTick UI must not
    silently re-bucket the board. Ids confirmed against the project's own column
@@ -815,22 +814,27 @@ function groupInbox(tasks) {
   return [...groups].sort(([a], [b]) => a && b ? a.localeCompare(b) : Number(!a) - Number(!b));
 }
 
-function inboxDue(task) {
-  if (!task.dueDate) return 'No due date';
+function inboxDue(task, forInput = false) {
+  if (!task.dueDate) return forInput ? '' : 'No due date';
   const date = new Date(task.dueDate);
+  // The picker uses YYYY-MM-DD, in the same zone as the displayed date.
+  const format = timeZone => forInput
+    ? date.toLocaleDateString('sv-SE', { timeZone })
+    : 'Due ' + date.toLocaleDateString(undefined, { dateStyle: 'medium', timeZone });
   if (!task.isAllDay) {
+    if (forInput) return format();
     return 'Due ' + date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   }
   // Keep the task's calendar day when travelling. A missing or unsupported
   // time zone should never prevent the rest of the Inbox from loading.
   if (task.timeZone) {
     try {
-      return 'Due ' + date.toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: task.timeZone });
+      return format(task.timeZone);
     } catch (e) {
       if (!(e instanceof RangeError)) throw e;
     }
   }
-  return 'Due ' + task.dueDate.slice(0, 10);
+  return (forInput ? '' : 'Due ') + task.dueDate.slice(0, 10);
 }
 
 // Chris's own titles and tags, shown exactly as he wrote them.
@@ -838,7 +842,10 @@ function inboxText(text) {
   return esc(text);
 }
 
+let inboxTasks = [];
+
 function renderInbox(tasks) {
+  inboxTasks = tasks;
   const groups = groupInbox(tasks);
   const count = groups.reduce((n, [, rows]) => n + rows.length, 0);
   $('#inboxCount').textContent = count + ' OPEN';
@@ -848,9 +855,104 @@ function renderInbox(tasks) {
     rows.map(task => {
       const extra = (task.tags || []).slice(1).map(inboxText);
       const meta = [inboxText(inboxDue(task)), priority[task.priority] || 'No priority', ...extra];
-      return `<li>${inboxText(task.title || '(untitled)')}<div>${meta.join(' · ')}</div></li>`;
+      return `<li><div class="inbox-task"><span>${inboxText(task.title)}</span><div>${meta.join(' · ')}</div></div>
+        <div class="inbox-actions" data-id="${esc(task.id)}">
+          <button class="btn" data-action="tags">TAGS</button>
+          <button class="btn" data-action="date">DUE</button>
+          <button class="btn btn-done" data-action="done">DONE</button>
+        </div></li>`;
     }).join('') + '</ul>'
   ).join('') || '<p class="empty">NO OPEN INBOX TASKS</p>';
+}
+
+async function getInboxTask(id) {
+  const task = await call('GET', `/project/${INBOX_ID}/task/${id}`);
+  if (task?.id !== id) throw new Error('Could not read the Inbox task.');
+  return task;
+}
+
+// TickTick lowercases and reorders tags. Only apply the difference between
+// the editor's original and edited values, even if the listing is stale.
+function tagSet(tags) {
+  return new Set((tags || []).map(t => t.trim().toLowerCase()).filter(Boolean));
+}
+
+async function updateInboxTags(task, text) {
+  const original = tagSet(task.tags);
+  const edited = tagSet(text.split('\n'));
+  const tags = tagSet((await getInboxTask(task.id)).tags);
+  for (const tag of original) if (!edited.has(tag)) tags.delete(tag);
+  for (const tag of edited) if (!original.has(tag)) tags.add(tag);
+  await call('POST', `/task/${task.id}`, { id: task.id, projectId: INBOX_ID, tags: [...tags] });
+  const after = await getInboxTask(task.id);
+  const stored = tagSet(after.tags);
+  if (tags.size !== stored.size || [...tags].some(tag => !stored.has(tag))) {
+    throw new Error('TickTick did not save the expected tags.');
+  }
+  return after;
+}
+
+async function updateInboxDate(id, day) {
+  const fields = day === null ? { dueDate: null, startDate: null } : {
+    dueDate: new Date(day + 'T00:00:00').toISOString().replace('Z', '+0000'),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, isAllDay: true,
+  };
+  await call('POST', `/task/${id}`, { id, projectId: INBOX_ID, ...fields });
+  const after = await getInboxTask(id);
+  if (day) {
+    if (!after.isAllDay || inboxDue(after, true) !== day) throw new Error('TickTick did not save the due date.');
+  } else if (after.dueDate || after.startDate) {
+    throw new Error('TickTick did not clear both the due date and start date.');
+  }
+  return after;
+}
+
+async function completeInboxTask(id) {
+  await call('POST', `/project/${INBOX_ID}/task/${id}/complete`);
+  const inbox = await getInbox();
+  if (!Array.isArray(inbox?.tasks)) throw new Error('Could not verify the Inbox listing.');
+  if (inbox.tasks.some(t => t.id === id)) throw new Error('The task is still in the Inbox.');
+  return inbox.tasks;
+}
+
+function openInboxEditor(task, action) {
+  const editor = $('#inboxEditor');
+  const date = $('#inboxDate');
+  const tags = $('#inboxTags');
+  $('#inboxTitle').textContent = task.title;
+  $('#inboxTagField').hidden = action !== 'tags';
+  $('#inboxDateField').hidden = $('#inboxClear').hidden = action !== 'date';
+  date.required = action === 'date';
+  date.value = inboxDue(task, true);
+  tags.value = (task.tags || []).join('\n');
+  $('#inboxSave').textContent = action === 'done' ? 'MARK DONE' : 'SAVE';
+  status('#inboxStatus', null);
+  $('#inboxCancel').onclick = () => editor.close();
+  $('#inboxForm').onsubmit = async e => {
+    e.preventDefault();
+    const controls = $$('#inboxForm button, #inboxDate, #inboxTags');
+    controls.forEach(el => el.disabled = true);
+    editor.oncancel = event => event.preventDefault();
+    status('#inboxStatus', 'Saving…');
+    try {
+      if (action === 'done') {
+        renderInbox(await completeInboxTask(task.id));
+      } else {
+        const after = action === 'tags'
+          ? await updateInboxTags(task, tags.value)
+          : await updateInboxDate(task.id, e.submitter?.value === 'clear' ? null : date.value);
+        renderInbox(inboxTasks.map(t => t.id === task.id ? after : t));
+      }
+      editor.close();
+      toast(action === 'done' ? 'Task completed.' : 'Task updated.', 'ok');
+    } catch (error) {
+      status('#inboxStatus', error.message, 'err');
+    } finally {
+      controls.forEach(el => el.disabled = false);
+      editor.oncancel = null;
+    }
+  };
+  editor.showModal();
 }
 
 /* ───────────────────────────── detail ───────────────────────────── */
@@ -1250,16 +1352,18 @@ function armSweep() {
   bar.style.width = '100%';
 }
 
-// Writes always refresh the Queue, even if the user switched tabs mid-write.
+// Queue writes always refresh the Queue, even if the user switched tabs mid-write.
 // Polls and manual refreshes pass the active view explicitly.
 async function refresh(quiet, view = 'queue') {
   if (!quiet && view === app.view) setLink('sync', 'SYNC');
   if (app.inflight.has(view)) return;
   app.inflight.add(view);
+  const previousInbox = inboxTasks;
   try {
     if (view === 'personal') {
       const inbox = await getInbox();
-      renderInbox(inbox.tasks || []);
+      // A verified edit can land while an older poll is still in flight.
+      if (inboxTasks === previousInbox) renderInbox(inbox.tasks || []);
     } else {
       const board = await getBoard();
       app.tasks = board.tasks || [];
@@ -1269,7 +1373,7 @@ async function refresh(quiet, view = 'queue') {
     // A late response from the other tab must not change the visible link.
     if (view === app.view) setLink('ok', 'LIVE');
   } catch (e) {
-    if (view !== app.view) return;
+    if (view !== app.view || (view === 'personal' && inboxTasks !== previousInbox)) return;
     setLink('down', 'DOWN');
     if (view === 'personal') {
       $('#inboxCount').textContent = 'UNAVAILABLE';
@@ -1368,6 +1472,12 @@ function init() {
 
   $('#queueTab').onclick = () => selectView('queue');
   $('#personalTab').onclick = () => selectView('personal');
+  $('#inboxList').onclick = e => {
+    const button = e.target.closest('button[data-action]');
+    if (!button) return;
+    const task = inboxTasks.find(t => t.id === button.parentElement.dataset.id);
+    if (task) openInboxEditor(task, button.dataset.action);
+  };
   $('#btnRefresh').onclick  = () => refresh(false, app.view);
   $('#btnSettings').onclick = () => { initSettings(); $('#settings').hidden = false; };
   $('#btnNew').onclick = () => {

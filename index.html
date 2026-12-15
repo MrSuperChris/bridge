@@ -86,6 +86,26 @@
       <span id="inboxCount" class="panel-tag" role="status">LOADING…</span>
     </div>
     <div id="inboxList"></div>
+    <dialog id="inboxEditor" aria-labelledby="inboxTitle">
+      <h2 id="inboxTitle" class="detail-title"></h2>
+      <form id="inboxForm" class="action-group">
+        <label id="inboxTagField" class="action-group">
+          Tags, one per line
+          <textarea id="inboxTags" rows="4" autocapitalize="none" spellcheck="false"></textarea>
+        </label>
+        <div id="inboxDateField" class="action-group">
+          <label for="inboxDate">Due date (all day)</label>
+          <input id="inboxDate" type="date">
+          <p class="hint">Clearing the due date also clears the start date.</p>
+        </div>
+        <div class="inbox-actions">
+          <button class="btn btn-ghost" type="button" id="inboxCancel">CANCEL</button>
+          <button class="btn btn-primary" id="inboxSave">SAVE</button>
+          <button class="btn" id="inboxClear" value="clear" formnovalidate>CLEAR</button>
+        </div>
+      </form>
+      <div id="inboxStatus" class="detail-status" role="status" hidden></div>
+    </dialog>
   </section>
 
   <div id="queueView">

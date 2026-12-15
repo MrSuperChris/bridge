@@ -104,8 +104,8 @@ Every write follows the discipline in `automation/ticktick_api.py`, for the reas
 docstring gives:
 
 - **Partial POST.** `{id, projectId, ...changed}` only. TickTick merges scalar fields but
-  *replaces list fields wholesale*, so `tags` is never sent from here. Posting a whole task
-  object back is the naive move that silently eats tags.
+  *replaces list fields wholesale*. Only the PERSONAL tag editor sends `tags`. It reads
+  the task again and applies the additions and removals to that fresh list.
 - **Read-then-append.** Card bodies are shared memory between Chris and every run. Appends read
   current content first; the OUTCOME trail is never overwritten.
 - **A 200 proves nothing.** Every write re-`GET`s the task and confirms the value actually
