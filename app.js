@@ -23,6 +23,7 @@
 
 const API      = 'https://api.ticktick.com/open/v1';
 const QUEUE_ID = '6a5061b78f0822486929571e';
+const INBOX_ID = 'inbox122211300';
 const TT_WEB   = 'https://ticktick.com/webapp/#p/' + QUEUE_ID + '/tasks/';
 
 const LS = { token: 'bridge.token', poll: 'bridge.poll', red: 'bridge.redline', log: 'bridge.log' };
@@ -88,7 +89,7 @@ const app = {
   red:   +localStorage.getItem(LS.red)  || 12,
   tasks: [], cards: [], logs: [], telemetry: null,
   filter: 'all', open: null,
-  timer: null, lastSync: null, inflight: false,
+  view: 'queue', timer: null, lastSync: null, inflight: new Set(),
 };
 
 /* ───────────────────────────── api ───────────────────────────── */
@@ -109,6 +110,7 @@ async function call(method, path, body) {
 }
 
 const getBoard = ()    => call('GET', `/project/${QUEUE_ID}/data`);
+const getInbox = ()    => call('GET', `/project/${INBOX_ID}/data`);
 const getTask  = (id)  => call('GET', `/project/${QUEUE_ID}/task/${id}`);
 
 /* Partial POST — merges. Never include list fields (tags/items) here. */
@@ -797,6 +799,60 @@ function renderLog() {
     });
 }
 
+/* ───────────────────────────── personal ───────────────────────────── */
+
+/* One row per open task. The first tag names its group, the rest stay on the
+   row. Inbox titles and glyphs have no Queue workflow meaning. */
+function groupInbox(tasks) {
+  const groups = new Map();
+  for (const task of tasks) {
+    if (task.status != null && task.status !== 0) continue;
+    const tag = task.tags?.[0] || '';
+    if (!groups.has(tag)) groups.set(tag, []);
+    groups.get(tag).push(task);
+  }
+  // Alphabetical groups, with untagged tasks last.
+  return [...groups].sort(([a], [b]) => a && b ? a.localeCompare(b) : Number(!a) - Number(!b));
+}
+
+function inboxDue(task) {
+  if (!task.dueDate) return 'No due date';
+  const date = new Date(task.dueDate);
+  if (!task.isAllDay) {
+    return 'Due ' + date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  }
+  // Keep the task's calendar day when travelling. A missing or unsupported
+  // time zone should never prevent the rest of the Inbox from loading.
+  if (task.timeZone) {
+    try {
+      return 'Due ' + date.toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: task.timeZone });
+    } catch (e) {
+      if (!(e instanceof RangeError)) throw e;
+    }
+  }
+  return 'Due ' + task.dueDate.slice(0, 10);
+}
+
+// Chris's own titles and tags, shown exactly as he wrote them.
+function inboxText(text) {
+  return esc(text);
+}
+
+function renderInbox(tasks) {
+  const groups = groupInbox(tasks);
+  const count = groups.reduce((n, [, rows]) => n + rows.length, 0);
+  $('#inboxCount').textContent = count + ' OPEN';
+  const priority = { 5: 'High priority', 3: 'Medium priority', 1: 'Low priority', 0: 'No priority' };
+  $('#inboxList').innerHTML = groups.map(([tag, rows]) =>
+    `<h3>${inboxText(tag || 'Untagged')}</h3><ul>` +
+    rows.map(task => {
+      const extra = (task.tags || []).slice(1).map(inboxText);
+      const meta = [inboxText(inboxDue(task)), priority[task.priority] || 'No priority', ...extra];
+      return `<li>${inboxText(task.title || '(untitled)')}<div>${meta.join(' · ')}</div></li>`;
+    }).join('') + '</ul>'
+  ).join('') || '<p class="empty">NO OPEN INBOX TASKS</p>';
+}
+
 /* ───────────────────────────── detail ───────────────────────────── */
 
 /* Quotes MUST be escaped, not just angle brackets. renderBody() interpolates
@@ -1194,29 +1250,57 @@ function armSweep() {
   bar.style.width = '100%';
 }
 
-async function refresh(quiet) {
-  if (app.inflight) return;
-  app.inflight = true;
-  if (!quiet) setLink('sync', 'SYNC');
+// Writes always refresh the Queue, even if the user switched tabs mid-write.
+// Polls and manual refreshes pass the active view explicitly.
+async function refresh(quiet, view = 'queue') {
+  if (!quiet && view === app.view) setLink('sync', 'SYNC');
+  if (app.inflight.has(view)) return;
+  app.inflight.add(view);
   try {
-    const board = await getBoard();
-    app.tasks = board.tasks || [];
-    app.lastSync = new Date();
-    render();
-    setLink('ok', 'LIVE');
+    if (view === 'personal') {
+      const inbox = await getInbox();
+      renderInbox(inbox.tasks || []);
+    } else {
+      const board = await getBoard();
+      app.tasks = board.tasks || [];
+      app.lastSync = new Date();
+      render();
+    }
+    // A late response from the other tab must not change the visible link.
+    if (view === app.view) setLink('ok', 'LIVE');
   } catch (e) {
+    if (view !== app.view) return;
     setLink('down', 'DOWN');
-    toast(e.message.slice(0, 90), 'err');
+    if (view === 'personal') {
+      $('#inboxCount').textContent = 'UNAVAILABLE';
+      $('#inboxList').textContent = 'Could not load the Inbox. Refresh to retry.';
+    } else {
+      toast(e.message.slice(0, 90), 'err');
+    }
   } finally {
-    app.inflight = false;
-    armSweep();
+    app.inflight.delete(view);
+    if (view === app.view) armSweep();
   }
 }
 
 function startPolling() {
   clearInterval(app.timer);
-  app.timer = setInterval(() => refresh(true), app.poll * 1000);
+  app.timer = setInterval(() => refresh(true, app.view), app.poll * 1000);
   armSweep();
+}
+
+function selectView(view) {
+  if (view === app.view) return;
+  app.view = view;
+  const personal = view === 'personal';
+  $('#queueTab').setAttribute('aria-pressed', !personal);
+  $('#personalTab').setAttribute('aria-pressed', personal);
+  $('#queueView').hidden = personal;
+  $('#personalView').hidden = !personal;
+  $('#btnNew').hidden = personal;
+  document.title = personal ? 'Bridge — Personal' : 'Bridge — Claude Queue';
+  startPolling();
+  return refresh(false, view);
 }
 
 /* ───────────────────────────── boot ───────────────────────────── */
@@ -1282,7 +1366,9 @@ function init() {
     $('#tokenReveal').textContent = show ? 'HIDE' : 'SHOW';
   };
 
-  $('#btnRefresh').onclick  = () => refresh();
+  $('#queueTab').onclick = () => selectView('queue');
+  $('#personalTab').onclick = () => selectView('personal');
+  $('#btnRefresh').onclick  = () => refresh(false, app.view);
   $('#btnSettings').onclick = () => { initSettings(); $('#settings').hidden = false; };
   $('#btnNew').onclick = () => {
     status('#nStatus', null);
@@ -1314,7 +1400,7 @@ function init() {
   };
 
   /* Coming back to the tab after it slept should not show a stale board. */
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true, app.view); });
 
   const fromUrl = takeTokenFromUrl();
   if (fromUrl) {
