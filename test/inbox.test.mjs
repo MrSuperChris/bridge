@@ -65,8 +65,8 @@ assert.equal(html.match(/<li>/g).length, 5);
 assert.match(html, /<h3>Untagged<\/h3>.*Buy milk.*Unsorted/);
 assert.match(html, /&lt;travel&gt;.*Book train/);
 assert.match(html, /📋 Call &lt;office&gt;.*calls &amp; errands/);
-assert.doesNotMatch(html, /Finished|<button|#\d/);
-assert.match(html, /Order No\. 42/);
+assert.doesNotMatch(html, /Finished|<button/);
+assert.match(html, /Order #42/);   // titles verbatim, never rewritten
 assert.match(html, /No due date · No priority/);
 for (const label of ['High', 'Medium', 'Low']) assert.ok(html.includes(label + ' priority'));
 const allDay = new Date(inbox.tasks[1].dueDate).toLocaleDateString(undefined,

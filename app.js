@@ -833,8 +833,9 @@ function inboxDue(task) {
   return 'Due ' + task.dueDate.slice(0, 10);
 }
 
+// Chris's own titles and tags, shown exactly as he wrote them.
 function inboxText(text) {
-  return esc(text.replace(/#(?=\d)/g, 'No. '));
+  return esc(text);
 }
 
 function renderInbox(tasks) {
