@@ -78,7 +78,13 @@
   <nav class="seg views" aria-label="Bridge views">
     <button id="queueTab" aria-controls="queueView" aria-pressed="true">QUEUE</button>
     <button id="personalTab" aria-controls="personalView" aria-pressed="false">PERSONAL</button>
+    <button id="projectsTab" aria-controls="projectsView" aria-pressed="false">PROJECTS</button>
   </nav>
+
+  <section id="projectsView" aria-labelledby="projectsTab" hidden>
+    <div id="projectsStatus" role="status">Loading projects…</div>
+    <ul id="projectsList"></ul>
+  </section>
 
   <section id="personalView" aria-labelledby="personalTab" hidden>
     <div class="panel-head">
