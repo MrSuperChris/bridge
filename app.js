@@ -1400,6 +1400,7 @@ function armSweep() {
 // Queue writes always refresh the Queue, even if the user switched tabs mid-write.
 // Polls and manual refreshes pass the active view explicitly.
 async function refresh(quiet, view = 'queue') {
+  if (view === 'gallery') return; // The pieces are part of the app shell.
   if (!quiet && view === app.view) setLink('sync', 'SYNC');
   if (app.inflight.has(view)) return;
   app.inflight.add(view);
@@ -1439,11 +1440,12 @@ async function refresh(quiet, view = 'queue') {
 
 function startPolling() {
   clearInterval(app.timer);
+  if (app.view === 'gallery') return;
   app.timer = setInterval(() => refresh(true, app.view), app.poll * 1000);
   armSweep();
 }
 
-const VIEWS = { queue: 'Claude Queue', personal: 'Personal', projects: 'Projects' };
+const VIEWS = { queue: 'Claude Queue', personal: 'Personal', projects: 'Projects', gallery: 'Gallery' };
 
 function selectView(view) {
   if (view === app.view) return;
@@ -1453,6 +1455,9 @@ function selectView(view) {
     $('#' + key + 'View').hidden = key !== view;
   }
   $('#btnNew').hidden = view !== 'queue';
+  for (const selector of ['#btnRefresh', '#linkState', '.sweep']) {
+    $(selector).hidden = view === 'gallery';
+  }
   document.title = 'Bridge — ' + VIEWS[view];
   startPolling();
   return refresh(false, view);
